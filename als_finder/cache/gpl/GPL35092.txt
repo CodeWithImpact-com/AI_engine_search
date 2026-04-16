@@ -1,0 +1,71 @@
+^PLATFORM = GPL35092
+!Platform_title = nCounter Human Neuroinflammation Panel [Gene ID]
+!Platform_geo_accession = GPL35092
+!Platform_status = Public on Dec 01 2024
+!Platform_submission_date = Nov 12 2024
+!Platform_last_update_date = Dec 01 2024
+!Platform_technology = other
+!Platform_distribution = custom-commercial
+!Platform_organism = Homo sapiens
+!Platform_taxid = 9606
+!Platform_manufacturer = Nanostring Technologies, Inc.
+!Platform_manufacture_protocol = see Nanostring website
+!Platform_contact_name = Andreia,,Duarte
+!Platform_contact_email = Andreia.duarte@vectorytx.com
+!Platform_contact_phone = 0624483370
+!Platform_contact_institute = VectorY
+!Platform_contact_address = Science Park 408
+!Platform_contact_city = Amsterdam
+!Platform_contact_state = Select a State
+!Platform_contact_zip/postal_code = 1098 XH
+!Platform_contact_country = Netherlands
+!Platform_sample_id = GSM8626360
+!Platform_sample_id = GSM8626361
+!Platform_sample_id = GSM8626362
+!Platform_sample_id = GSM8626363
+!Platform_sample_id = GSM8626364
+!Platform_sample_id = GSM8626365
+!Platform_sample_id = GSM8626366
+!Platform_sample_id = GSM8626367
+!Platform_sample_id = GSM8626368
+!Platform_sample_id = GSM8626369
+!Platform_sample_id = GSM8626370
+!Platform_sample_id = GSM8626371
+!Platform_sample_id = GSM8626372
+!Platform_sample_id = GSM8626373
+!Platform_sample_id = GSM8626374
+!Platform_sample_id = GSM8626375
+!Platform_sample_id = GSM8626376
+!Platform_sample_id = GSM8626377
+!Platform_sample_id = GSM8626378
+!Platform_sample_id = GSM8626379
+!Platform_sample_id = GSM8626380
+!Platform_sample_id = GSM8626381
+!Platform_sample_id = GSM8626382
+!Platform_series_id = GSE281698
+!Platform_data_row_count = 784
+#ID = 
+#SPOT_ID = 
+!platform_table_begin
+ID	SPOT_ID
+POS_A	ERCC_00117.1
+POS_B	ERCC_00112.1
+POS_C	ERCC_00002.1
+POS_D	ERCC_00092.1
+POS_E	ERCC_00035.1
+POS_F	ERCC_00034.1
+NEG_A	ERCC_00096.1
+NEG_B	ERCC_00041.1
+NEG_C	ERCC_00019.1
+NEG_D	ERCC_00076.1
+NEG_E	ERCC_00098.1
+NEG_F	ERCC_00126.1
+NEG_G	ERCC_00144.1
+NEG_H	ERCC_00154.1
+ABCC3	NM_001144070.1
+ABCC8	NM_000352.3
+ABL1	NM_005157.3
+ADAMTS16	NM_139056.2
+ADRA2A	NM_000681.2
+AGO4	NM_017629.3
+!platform_table_end

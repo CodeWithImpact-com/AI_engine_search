@@ -1,0 +1,91 @@
+^PLATFORM = GPL29761
+!Platform_title = Nanostring nCounter Human Neuropathology Panel
+!Platform_geo_accession = GPL29761
+!Platform_status = Public on Feb 24 2021
+!Platform_submission_date = Feb 23 2021
+!Platform_last_update_date = Feb 24 2021
+!Platform_technology = other
+!Platform_distribution = commercial
+!Platform_organism = Homo sapiens
+!Platform_taxid = 9606
+!Platform_manufacturer = NanoString Technologies, Inc
+!Platform_manufacture_protocol = see manufacturer's website
+!Platform_contact_name = Meritxell,,Pons
+!Platform_contact_email = meritxell.pons@ub.edu
+!Platform_contact_laboratory = Stem Cells and Neurodegeneration Lab
+!Platform_contact_institute = IDIBELL
+!Platform_contact_address = Avinguda Gran Via, 199-203
+!Platform_contact_city = Hospitalet de Llobregat (Barcelona)
+!Platform_contact_zip/postal_code = 08908
+!Platform_contact_country = Spain
+!Platform_sample_id = GSM5102465
+!Platform_sample_id = GSM5102466
+!Platform_sample_id = GSM5102467
+!Platform_sample_id = GSM5102468
+!Platform_sample_id = GSM5102469
+!Platform_sample_id = GSM5102470
+!Platform_sample_id = GSM5102471
+!Platform_sample_id = GSM5102472
+!Platform_sample_id = GSM5102473
+!Platform_sample_id = GSM5102474
+!Platform_sample_id = GSM5320353
+!Platform_sample_id = GSM5320354
+!Platform_sample_id = GSM5320355
+!Platform_sample_id = GSM5320356
+!Platform_sample_id = GSM5320357
+!Platform_sample_id = GSM5320358
+!Platform_sample_id = GSM5320359
+!Platform_sample_id = GSM5320360
+!Platform_sample_id = GSM8626589
+!Platform_sample_id = GSM8626590
+!Platform_sample_id = GSM8626591
+!Platform_sample_id = GSM8626592
+!Platform_sample_id = GSM8626593
+!Platform_sample_id = GSM8626594
+!Platform_sample_id = GSM8626595
+!Platform_sample_id = GSM8626596
+!Platform_sample_id = GSM8626597
+!Platform_sample_id = GSM8626598
+!Platform_sample_id = GSM8626599
+!Platform_sample_id = GSM8626600
+!Platform_sample_id = GSM8626601
+!Platform_sample_id = GSM8626602
+!Platform_sample_id = GSM8626603
+!Platform_sample_id = GSM8626604
+!Platform_sample_id = GSM8626605
+!Platform_sample_id = GSM8626606
+!Platform_sample_id = GSM8626607
+!Platform_sample_id = GSM8626608
+!Platform_sample_id = GSM8626609
+!Platform_sample_id = GSM8626610
+!Platform_sample_id = GSM8626611
+!Platform_series_id = GSE167335
+!Platform_series_id = GSE174605
+!Platform_series_id = GSE281714
+!Platform_data_row_count = 784
+#ID = 
+#GB_ACC = accession ID
+#SPOT_ID = 
+!platform_table_begin
+ID	GB_ACC	SPOT_ID
+POS_A		ERCC_00117.1
+POS_B		ERCC_00112.1
+POS_C		ERCC_00002.1
+POS_D		ERCC_00092.1
+POS_E		ERCC_00035.1
+POS_F		ERCC_00034.1
+NEG_A		ERCC_00096.1
+NEG_B		ERCC_00041.1
+NEG_C		ERCC_00019.1
+NEG_D		ERCC_00076.1
+NEG_E		ERCC_00098.1
+NEG_F		ERCC_00126.1
+NEG_G		ERCC_00144.1
+NEG_H		ERCC_00154.1
+ABAT	NM_020686.5	
+ABL1	NM_005157.3	
+ACAA1	NM_001130410.1	
+ACHE	NM_000665.3	
+ACIN1	NM_001164815.1	
+ACTN1	NM_001102.3	
+!platform_table_end

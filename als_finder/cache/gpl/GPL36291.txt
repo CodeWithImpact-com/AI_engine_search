@@ -1,0 +1,16 @@
+^PLATFORM = GPL36291
+!Platform_title = Illumina NovaSeq 6000 (Candida tropicalis)
+!Platform_geo_accession = GPL36291
+!Platform_status = Public on Sep 29 2025
+!Platform_submission_date = Sep 29 2025
+!Platform_last_update_date = Sep 29 2025
+!Platform_technology = high-throughput sequencing
+!Platform_distribution = virtual
+!Platform_organism = Candida tropicalis
+!Platform_taxid = 5482
+!Platform_contact_name = ,,GEO
+!Platform_contact_country = USA
+!Platform_sample_id = GSM9267547
+!Platform_sample_id = GSM9267548
+!Platform_series_id = GSE309448
+!Platform_data_row_count = 0
