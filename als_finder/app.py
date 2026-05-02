@@ -6,6 +6,12 @@ import streamlit as st
 from alsfinder.db import connect
 from alsfinder.geo import geo_gds_search
 from alsfinder.pubmed import pubmed_search
+from alsfinder.llm import (
+    find_gene_synonyms,
+    summarize_paper,
+    enhance_search_query,
+    estimate_cost,
+)
 
 
 DB_PATH = "inventory.sqlite"
@@ -15,8 +21,191 @@ st.set_page_config(page_title="ALS Literature and Dataset Finder", layout="wide"
 st.title("ALS Literature and Dataset Finder")
 st.caption(
     "Search PubMed papers, GEO metadata, and a local feature index. "
-    "This version is deterministic first and LLM-free."
+    "Now with optional AI-powered enhancements (synonyms and summaries)."
 )
+
+# ============================================================================
+# SIDEBAR: AI Configuration with Provider Selection
+# ============================================================================
+with st.sidebar:
+    st.header("⚙️ AI Features - Choose Your Provider")
+    
+    # Provider selection
+    provider = st.radio(
+        "Select AI Backend",
+        options=["huggingface", "openai"],
+        format_func=lambda x: "🟢 HuggingFace (FREE)" if x == "huggingface" else "🔵 OpenAI (PAID)",
+        help="Choose based on your budget and team size"
+    )
+    
+    st.divider()
+    
+    # Get credentials based on provider
+    hf_token = None
+    openai_key = None
+    
+    if provider == "huggingface":
+        st.success("✅ HuggingFace - No API key required!")
+        hf_token = st.text_input(
+            "HuggingFace Token (optional)",
+            type="password",
+            help="Get from https://huggingface.co/settings/tokens. Increases rate limits 5-10x but not required."
+        )
+        if hf_token:
+            st.caption("📈 Using higher rate limits (~50 req/min)")
+        else:
+            st.caption("📊 Using free tier (~5-10 req/min)")
+    else:
+        st.warning("⚠️ OpenAI - Requires paid API key")
+        openai_key = st.text_input(
+            "OpenAI API Key",
+            type="password",
+            help="Get from https://platform.openai.com/api-keys. Will be charged per token."
+        )
+        if openai_key:
+            st.success("✅ OpenAI configured - ready to use")
+        else:
+            st.error("❌ No API key provided - features disabled")
+    
+    st.divider()
+    
+    # Cost Calculator - CRYSTAL CLEAR
+    st.subheader("💰 Cost Estimator")
+    estimated_searches = st.slider(
+        "Monthly searches",
+        10, 10000, 100, step=10
+    )
+    
+    costs = estimate_cost(estimated_searches)
+    
+    if provider == "huggingface":
+        hf_costs = costs["huggingface"]
+        st.metric(
+            "Total Monthly Cost",
+            f"${hf_costs['total_cost']:.2f}",
+            "ALWAYS FREE ✨"
+        )
+        with st.expander("📊 HuggingFace (Your Selection)"):
+            st.markdown(f"""
+            ### Cost
+            **Total: ${hf_costs['total_cost']:.2f}** (Forever)
+            - Input tokens: FREE
+            - Output tokens: FREE
+            
+            ### Performance
+            - **Speed:** {hf_costs['speed']}
+            - **Quality:** {hf_costs['quality']}
+            - **Rate Limit:** {hf_costs['rate_limit']}
+            
+            ### Perfect For
+            - {hf_costs['best_for']}
+            
+            ### Examples
+            - 100 searches/month = **$0.00**
+            - 1,000 searches/month = **$0.00**
+            - 10,000 searches/month = **$0.00**
+            """)
+    else:
+        openai_costs = costs["openai"]
+        st.metric(
+            "Total Monthly Cost",
+            f"${openai_costs['total_cost']:.3f}",
+            f"~{openai_costs['total_cost']/estimated_searches*1000:.2f}¢ per search"
+        )
+        with st.expander("📊 OpenAI (Your Selection)"):
+            st.markdown(f"""
+            ### Cost Breakdown
+            **Total: ${openai_costs['total_cost']:.3f}** per month
+            - Input cost: ${openai_costs['input_cost']:.4f}
+            - Output cost: ${openai_costs['output_cost']:.4f}
+            - **Per search: ~{openai_costs['total_cost']/estimated_searches*1000:.2f}¢**
+            
+            ### Performance
+            - **Speed:** {openai_costs['speed']}
+            - **Quality:** {openai_costs['quality']}
+            - **Rate Limit:** {openai_costs['rate_limit']}
+            
+            ### Perfect For
+            - {openai_costs['best_for']}
+            
+            ### Examples
+            - 100 searches/month = **${(100/estimated_searches)*openai_costs['total_cost']:.2f}**
+            - 1,000 searches/month = **${(1000/estimated_searches)*openai_costs['total_cost']:.2f}**
+            - 10,000 searches/month = **${(10000/estimated_searches)*openai_costs['total_cost']:.2f}**
+            """)
+    
+    st.divider()
+    
+    # Side-by-side comparison
+    st.subheader("🔄 Provider Comparison")
+    comp_col1, comp_col2 = st.columns(2)
+    
+    with comp_col1:
+        st.markdown("""
+        ### 🟢 HuggingFace
+        ✅ **Cost:** $0/month
+        ✅ **Users:** 5-20 teams
+        ✅ **Speed:** 1-3 sec
+        ✅ **Setup:** 2 minutes
+        ⚠️ **Quality:** Good
+        """)
+    
+    with comp_col2:
+        st.markdown("""
+        ### 🔵 OpenAI
+        ⚠️ **Cost:** $2-50/month*
+        ✅ **Users:** 50-500+ teams
+        ✅ **Speed:** <1 second
+        ✅ **Setup:** 5 minutes
+        ✅ **Quality:** Excellent
+        
+        *depends on usage
+        """)
+    
+    st.divider()
+    
+    # FAQ
+    st.subheader("❓ Questions")
+    with st.expander("When should I use HuggingFace?"):
+        st.markdown("""
+        ✅ **Use HuggingFace if:**
+        - Your team is small (5-20 people)
+        - You want zero cost
+        - You're prototyping/testing
+        - You don't need lightning-fast responses
+        - You want no surprises on bills
+        """)
+    
+    with st.expander("When should I use OpenAI?"):
+        st.markdown("""
+        ✅ **Use OpenAI if:**
+        - Your team is large (50+ people)
+        - You need best quality (9/10 vs 7/10)
+        - You need <1 second responses
+        - You can afford $10-50/month
+        - This is mission-critical research
+        """)
+    
+    with st.expander("What's a token?"):
+        st.markdown("""
+        **Tokens** are chunks of text (~4 characters each):
+        - "SOD1" = 1 token
+        - Full paragraph = 50-100 tokens
+        - You pay for input + output tokens
+        
+        **No tokens used on HuggingFace!**
+        """)
+    
+    with st.expander("Can I switch providers later?"):
+        st.markdown("""
+        **YES!** 
+        - Start with HuggingFace (free)
+        - If hitting rate limits → switch to OpenAI
+        - Toggle anytime in this sidebar
+        - No code changes needed
+        """)
+
+# ============================================================================
 
 summary_connection = None
 summary_stats: dict[str, int] = {}
@@ -54,24 +243,68 @@ if summary_stats:
 
 query = st.text_input("Enter a research query", value="SOD1 TARDBP TDP-43")
 
+# AI-powered query enhancement
+if st.button("🤖 Enhance query with synonyms", type="tertiary", help="Uses AI to expand query with gene synonyms"):
+    with st.spinner("Finding gene synonyms..."):
+        genes = [q.strip() for q in query.split() if q.strip()]
+        all_synonyms = []
+        for gene in genes[:3]:  # Limit to 3 genes
+            syns = find_gene_synonyms(
+                gene, 
+                provider=provider,
+                hf_token=hf_token,
+                openai_key=openai_key
+            )
+            if syns:
+                all_synonyms.extend(syns[:3])
+        
+        if all_synonyms:
+            enhanced = f"{query} {' '.join(all_synonyms)}"
+            st.success(f"✅ Enhanced query: {enhanced}")
+            st.session_state.enhanced_query = enhanced
+        else:
+            st.warning("No synonyms found. Using original query.")
+
+# Use enhanced query if available
+search_query = st.session_state.get("enhanced_query", query)
+
 left_col, right_col = st.columns(2)
 
 with left_col:
     st.subheader("PubMed")
     if st.button("Search PubMed", type="primary"):
-        pub_query = f'({query}) AND ("amyotrophic lateral sclerosis"[Title/Abstract] OR ALS[Title/Abstract])'
+        pub_query = f'({search_query}) AND ("amyotrophic lateral sclerosis"[Title/Abstract] OR ALS[Title/Abstract])'
         response = pubmed_search(pub_query, retmax=25)
         st.write(f"Matches: {response['count']}")
         pubmed_df = pd.DataFrame(response["results"])
         if pubmed_df.empty:
             st.info("No papers found for that query.")
         else:
+            # Display results with optional AI summaries
             st.dataframe(pubmed_df, width="stretch")
+            
+            if "title" in pubmed_df.columns and "abstract" in pubmed_df.columns:
+                st.subheader("📄 AI Paper Summaries")
+                for idx, row in pubmed_df.head(5).iterrows():
+                    with st.expander(f"Summarize: {row['title'][:60]}..."):
+                        if st.button(f"Get summary", key=f"summary_{idx}"):
+                            with st.spinner("Generating summary..."):
+                                summary = summarize_paper(
+                                    row.get("title", ""),
+                                    row.get("abstract", ""),
+                                    provider=provider,
+                                    hf_token=hf_token,
+                                    openai_key=openai_key
+                                )
+                                if summary:
+                                    st.info(f"**Summary:** {summary}")
+                                else:
+                                    st.warning("Could not generate summary")
 
 with right_col:
     st.subheader("GEO DataSets")
     if st.button("Search GEO", type="secondary"):
-        geo_query = f'({query}) AND ("amyotrophic lateral sclerosis" OR ALS)'
+        geo_query = f'({search_query}) AND ("amyotrophic lateral sclerosis" OR ALS)'
         response = geo_gds_search(geo_query, retmax=50)
         st.write(f"Matches: {response['count']}")
         geo_df = pd.DataFrame(response["results"])
@@ -81,6 +314,26 @@ with right_col:
             display_cols = ["accession", "title", "organism", "study_type", "n_samples", "url"]
             available_cols = [col for col in display_cols if col in geo_df.columns]
             st.dataframe(geo_df[available_cols], width="stretch")
+            
+            # AI summaries for dataset titles
+            if "title" in geo_df.columns:
+                st.subheader("📊 Dataset Descriptions")
+                st.caption("AI-generated plain-English summaries of dataset titles")
+                for idx, row in geo_df.head(5).iterrows():
+                    with st.expander(f"Describe: {row.get('title', 'Dataset')[:50]}..."):
+                        if st.button(f"Get description", key=f"geo_desc_{idx}"):
+                            with st.spinner("Generating description..."):
+                                desc = summarize_paper(
+                                    title=row.get("title", ""),
+                                    abstract=f"Study type: {row.get('study_type', '')}. Organism: {row.get('organism', '')}",
+                                    provider=provider,
+                                    hf_token=hf_token,
+                                    openai_key=openai_key
+                                )
+                                if desc:
+                                    st.info(f"**Description:** {desc}")
+                                else:
+                                    st.warning("Could not generate description")
 
 st.divider()
 st.subheader("Local inventory")
