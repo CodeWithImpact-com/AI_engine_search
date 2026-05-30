@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import csv
+import difflib
 import re
 import time
 from pathlib import Path
-from typing import Tuple
+from typing import Iterable, Tuple
 
 import requests
 
@@ -130,17 +131,35 @@ def _parse_table_rows(table: list[str]) -> tuple[list[str], list[list[str]]]:
     return parsed_rows[0], parsed_rows[1:]
 
 
+def normalize_feature_value(value: str) -> str:
+    if not value:
+        return ""
+
+    normalized = value.strip().strip('"').strip("'")
+    normalized = normalized.upper()
+    normalized = re.sub(r"[^A-Z0-9_\-]", "", normalized)
+    normalized = normalized.strip("_-")
+    return normalized
+
+
 def _extract_gene_tokens(value: str) -> set[str]:
     tokens: set[str] = set()
     for token in GENE_SPLIT_RE.split(value):
-        token = token.strip().strip('"')
+        token = token.strip().strip('"').strip("'")
         if not token:
             continue
         if token in {"---", "NA", "N/A", "null", "NULL"}:
             continue
-        if token.upper() == token and 2 <= len(token) <= 20 and any(char.isalpha() for char in token):
-            tokens.add(token)
+        normalized = normalize_feature_value(token)
+        if not normalized:
+            continue
+        if 2 <= len(normalized) <= 30 and any(char.isalpha() for char in normalized):
+            tokens.add(normalized)
     return tokens
+
+
+def get_close_feature_matches(query: str, candidates: Iterable[str], n: int = 20, cutoff: float = 0.78) -> list[str]:
+    return difflib.get_close_matches(query, list(candidates), n=n, cutoff=cutoff)
 
 
 def extract_features_from_gpl_text(text: str) -> dict[str, set[str]]:
@@ -170,13 +189,16 @@ def extract_features_from_gpl_text(text: str) -> dict[str, set[str]]:
                 value = row[ens_col].strip()
                 if value:
                     for token in GENE_SPLIT_RE.split(value):
-                        token = token.strip().strip('"')
-                        if token.startswith("ENS"):
-                            output["ensembl"].add(token)
+                        token = token.strip().strip('"').strip("'")
+                        normalized = normalize_feature_value(token)
+                        if normalized.startswith("ENS"):
+                            output["ensembl"].add(normalized)
 
         if id_col >= 0 and id_col < len(row):
             value = row[id_col].strip()
             if value and value not in {"---", "NA", "N/A"}:
-                output["probe_id"].add(value)
+                normalized = normalize_feature_value(value)
+                if normalized:
+                    output["probe_id"].add(normalized)
 
     return {key: value for key, value in output.items() if value}

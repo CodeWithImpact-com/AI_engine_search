@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
+from difflib import get_close_matches
 
 from alsfinder.db import connect
 from alsfinder.geo import geo_gds_search
+from alsfinder.gpl import normalize_feature_value
 from alsfinder.pubmed import pubmed_search
 from alsfinder.llm import (
     find_gene_synonyms,
@@ -15,6 +17,112 @@ from alsfinder.llm import (
 
 
 DB_PATH = "inventory.sqlite"
+
+
+def normalize_query_term(term: str) -> str:
+    return normalize_feature_value(term)
+
+
+def find_feature_matches(connection: object, term: str) -> pd.DataFrame:
+    normalized = normalize_query_term(term)
+    if not normalized:
+        return pd.DataFrame()
+
+    exact_df = pd.read_sql_query(
+        """
+        SELECT feature, feature_type, repo, accession, platforms
+        FROM feature_map
+        WHERE feature = ?
+        ORDER BY feature_type, accession
+        """,
+        connection,
+        params=(normalized,),
+    )
+    if not exact_df.empty:
+        return exact_df
+
+    prefix = normalized[:4]
+    pattern_df = pd.read_sql_query(
+        """
+        SELECT DISTINCT feature
+        FROM feature_map
+        WHERE feature LIKE ? OR feature LIKE ?
+        LIMIT 1000
+        """,
+        connection,
+        params=(f"{prefix}%", f"%{normalized}%"),
+    )
+    candidates = pattern_df["feature"].tolist()
+    if not candidates:
+        return pd.DataFrame()
+
+    close_matches = get_close_matches(normalized, candidates, n=15, cutoff=0.75)
+    if not close_matches:
+        return pd.DataFrame()
+
+    query = ",".join(["?" for _ in close_matches])
+    fuzzy_df = pd.read_sql_query(
+        f"""
+        SELECT feature, feature_type, repo, accession, platforms
+        FROM feature_map
+        WHERE feature IN ({query})
+        ORDER BY feature_type, accession
+        """,
+        connection,
+        params=close_matches,
+    )
+    return fuzzy_df
+
+
+def get_platform_coverage(connection: object) -> tuple[dict[str, int], pd.DataFrame]:
+    stats = {
+        "datasets_no_platform": 0,
+        "datasets_platform_no_features": 0,
+        "datasets_with_features": 0,
+        "distinct_gpls": 0,
+        "platforms_with_features": 0,
+        "platforms_without_features": 0,
+    }
+
+    stats["datasets_no_platform"] = connection.execute(
+        "SELECT COUNT(*) FROM datasets WHERE platforms IS NULL OR TRIM(platforms) = ''"
+    ).fetchone()[0]
+    stats["datasets_with_features"] = connection.execute(
+        "SELECT COUNT(DISTINCT accession) FROM feature_map"
+    ).fetchone()[0]
+    stats["datasets_platform_no_features"] = connection.execute(
+        "SELECT COUNT(*) FROM datasets WHERE platforms IS NOT NULL AND TRIM(platforms) <> '' AND accession NOT IN (SELECT DISTINCT accession FROM feature_map)"
+    ).fetchone()[0]
+    stats["distinct_gpls"] = 0
+    dataset_platforms = connection.execute(
+        "SELECT platforms FROM datasets WHERE platforms IS NOT NULL AND TRIM(platforms) <> ''"
+    ).fetchall()
+    distinct_gpls = set()
+    for (platforms,) in dataset_platforms:
+        for value in platforms.split(","):
+            value = value.strip().upper()
+            if value.startswith("GPL"):
+                distinct_gpls.add(value)
+    stats["distinct_gpls"] = len(distinct_gpls)
+
+    platform_rows = pd.read_sql_query(
+        """
+        SELECT p.platform_acc,
+               p.title,
+               COUNT(pf.feature) AS feature_count,
+               COUNT(DISTINCT d.accession) AS dataset_count
+        FROM platforms p
+        LEFT JOIN platform_features pf ON p.platform_acc = pf.platform_acc
+        LEFT JOIN datasets d ON instr(',' || d.platforms || ',', ',' || p.platform_acc || ',') > 0
+        GROUP BY p.platform_acc, p.title
+        ORDER BY feature_count DESC, dataset_count DESC
+        LIMIT 100
+        """,
+        connection,
+    )
+    stats["platforms_with_features"] = int((platform_rows["feature_count"] > 0).sum())
+    stats["platforms_without_features"] = int((platform_rows["feature_count"] == 0).sum())
+    return stats, platform_rows
 
 
 st.set_page_config(page_title="ALS Literature and Dataset Finder", layout="wide")
@@ -351,6 +459,25 @@ try:
     )
     st.dataframe(inventory_df, width="stretch", height=320)
     st.caption("Run `python build_inventory.py` whenever you want to refresh the local inventory.")
+
+    coverage_stats, platform_rows = get_platform_coverage(connection)
+    coverage_cols = st.columns(4)
+    coverage_cols[0].metric("No platform", coverage_stats["datasets_no_platform"])
+    coverage_cols[1].metric("Platform but no features", coverage_stats["datasets_platform_no_features"])
+    coverage_cols[2].metric("Datasets with features", coverage_stats["datasets_with_features"])
+    coverage_cols[3].metric("Distinct GPLs", coverage_stats["distinct_gpls"])
+
+    if coverage_stats["datasets_platform_no_features"] > 0:
+        st.warning(
+            "Some datasets have platforms defined but no extracted features yet. This is a good target for coverage improvement."
+        )
+
+    st.subheader("Platform feature coverage")
+    if not platform_rows.empty:
+        st.dataframe(platform_rows, width="stretch", height=320)
+    else:
+        st.info("No platform coverage details available. Run `python build_feature_index.py` first.")
+
 except Exception:
     st.warning("No local inventory found yet. Run `python build_inventory.py` first.")
 finally:
@@ -361,24 +488,15 @@ st.divider()
 st.subheader("Feature-level search")
 
 feature_terms = st.text_input("Gene or protein identifiers", value="SOD1 TARDBP")
-terms = [term.strip().upper() for term in feature_terms.replace(",", " ").split() if term.strip()]
+terms = [term.strip() for term in feature_terms.replace(",", " ").split() if term.strip()]
 
 if st.button("Find datasets containing these features"):
     try:
         connection = connect(DB_PATH)
         frames = []
         for term in terms:
-            feature_df = pd.read_sql_query(
-                """
-                SELECT feature, feature_type, repo, accession, platforms
-                FROM feature_map
-                WHERE feature = ?
-                ORDER BY feature_type, accession
-                LIMIT 500
-                """,
-                connection,
-                params=(term,),
-            )
+            normalized_term = normalize_query_term(term)
+            feature_df = find_feature_matches(connection, normalized_term)
             if not feature_df.empty:
                 feature_df["query_term"] = term
                 frames.append(feature_df)
@@ -387,8 +505,12 @@ if st.button("Find datasets containing these features"):
             output_df = pd.concat(frames, ignore_index=True)
             st.write(f"Matches: {len(output_df)}")
             st.dataframe(output_df, width="stretch")
+            if any(len(normalize_query_term(term)) > 0 for term in terms):
+                st.caption(
+                    "Search used normalized feature terms and included fuzzy matching when exact feature codes were not found."
+                )
         else:
-            st.info("No feature-level matches found yet.")
+            st.info("No feature-level matches found yet. Try broader identifiers or run `python build_feature_index.py` to update the index.")
     except Exception:
         st.warning("Feature index not found yet. Run `python build_feature_index.py` first.")
     finally:

@@ -4,7 +4,12 @@ import re
 from datetime import datetime, timezone
 
 from alsfinder.db import connect, init_db, insert_many, upsert_platform
-from alsfinder.gpl import extract_features_from_gpl_text, fetch_gpl_quick_text, gpl_quick_text_url
+from alsfinder.gpl import (
+    extract_features_from_gpl_text,
+    fetch_gpl_quick_text,
+    gpl_quick_text_url,
+    normalize_feature_value,
+)
 
 
 DB_PATH = "inventory.sqlite"
@@ -55,7 +60,10 @@ def main() -> None:
         platform_rows = []
         for feature_type, values in features.items():
             for value in values:
-                platform_rows.append((gpl, value, feature_type))
+                normalized_value = normalize_feature_value(value)
+                if not normalized_value:
+                    continue
+                platform_rows.append((gpl, normalized_value, feature_type))
 
         insert_many(
             connection,
@@ -77,7 +85,10 @@ def main() -> None:
                 continue
             for feature_type, values in features.items():
                 for value in values:
-                    feature_to_gpls.setdefault((value, feature_type), set()).add(gpl)
+                    normalized_value = normalize_feature_value(value)
+                    if not normalized_value:
+                        continue
+                    feature_to_gpls.setdefault((normalized_value, feature_type), set()).add(gpl)
 
         for (feature, feature_type), gpl_set in feature_to_gpls.items():
             feature_rows.append((feature, feature_type, accession, repo, ",".join(sorted(gpl_set))))
