@@ -10,13 +10,14 @@ DB_PATH = "inventory.sqlite"
 def main() -> None:
     connection = connect(DB_PATH)
     init_db(connection)
+    connection.execute("DELETE FROM dataset_files")
     connection.execute("DELETE FROM feature_map")
     connection.execute("DELETE FROM platform_features")
     connection.execute("DELETE FROM platforms")
     connection.execute("DELETE FROM datasets")
 
     query = '("amyotrophic lateral sclerosis" OR ALS)'
-    response = geo_series_search(query=query, retmax=200)
+    response = geo_series_search(query=query, retmax=500)
 
     for row in response["results"]:
         upsert_dataset(connection, row)

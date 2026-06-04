@@ -56,12 +56,30 @@ CREATE TABLE IF NOT EXISTS feature_map (
 
 CREATE INDEX IF NOT EXISTS idx_feature_map_feature ON feature_map(feature);
 CREATE INDEX IF NOT EXISTS idx_feature_map_accession ON feature_map(accession);
+
+CREATE TABLE IF NOT EXISTS dataset_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo TEXT NOT NULL,
+  accession TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  file_url TEXT,
+  file_type TEXT,
+  file_size INTEGER,
+  classification TEXT,
+  last_checked TEXT,
+  FOREIGN KEY (repo, accession) REFERENCES datasets(repo, accession),
+  UNIQUE(repo, accession, filename)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dataset_files_accession ON dataset_files(repo, accession);
+CREATE INDEX IF NOT EXISTS idx_dataset_files_type ON dataset_files(file_type);
 """
 
 
 def connect(db_path: str | Path) -> sqlite3.Connection:
-    connection = sqlite3.connect(str(db_path))
+    connection = sqlite3.connect(str(db_path), timeout=30)
     connection.execute("PRAGMA foreign_keys = ON;")
+    connection.execute("PRAGMA busy_timeout = 10000;")
     return connection
 
 
@@ -122,3 +140,53 @@ def upsert_platform(connection: sqlite3.Connection, row: dict[str, Any]) -> None
 def insert_many(connection: sqlite3.Connection, sql: str, rows: list[tuple]) -> None:
     if rows:
         connection.executemany(sql, rows)
+
+
+def upsert_dataset_file(connection: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Insert or update a dataset file record."""
+    connection.execute(
+        """
+        INSERT INTO dataset_files(repo, accession, filename, file_url, file_type, file_size, classification, last_checked)
+        VALUES(?,?,?,?,?,?,?,?)
+        ON CONFLICT(repo, accession, filename) DO UPDATE SET
+          file_url=excluded.file_url,
+          file_type=excluded.file_type,
+          file_size=excluded.file_size,
+          classification=excluded.classification,
+          last_checked=excluded.last_checked;
+        """,
+        (
+            row.get("repo"),
+            row.get("accession"),
+            row.get("filename"),
+            row.get("file_url"),
+            row.get("file_type"),
+            row.get("file_size"),
+            row.get("classification"),
+            row.get("last_checked"),
+        ),
+    )
+
+
+def insert_dataset_files(connection: sqlite3.Connection, files: list[dict[str, Any]]) -> None:
+    """Batch insert dataset file records."""
+    for file_row in files:
+        upsert_dataset_file(connection, file_row)
+
+
+def get_inventory_stats(connection: sqlite3.Connection) -> dict[str, int]:
+    """Return basic counts for the local inventory database."""
+    stats: dict[str, int] = {}
+    tables = [
+        "datasets",
+        "platforms",
+        "platform_features",
+        "feature_map",
+        "dataset_files",
+    ]
+    for table in tables:
+        try:
+            stats[table] = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        except Exception:
+            stats[table] = 0
+    return stats

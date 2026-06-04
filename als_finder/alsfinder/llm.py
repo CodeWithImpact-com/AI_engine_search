@@ -10,13 +10,17 @@ Choose which one works best for your team size and budget!
 from __future__ import annotations
 
 import os
+import re
 from typing import Optional
 
+HF_IMPORT_ERROR: str = ""
 try:
-    from huggingface_hub import InferenceClient
+    from huggingface_hub import HfFolder, InferenceClient
     HF_AVAILABLE = True
-except ImportError:
+except Exception as e:
+    HfFolder = None  # type: ignore[assignment]
     HF_AVAILABLE = False
+    HF_IMPORT_ERROR = str(e)
 
 try:
     from openai import OpenAI
@@ -29,27 +33,43 @@ except ImportError:
 # CLIENT INITIALIZATION
 # ============================================================================
 
+def get_huggingface_token(token: Optional[str] = None) -> Optional[str]:
+    if token:
+        return token
+    token = os.getenv("HF_TOKEN")
+    if token:
+        return token
+    if HF_AVAILABLE and HfFolder is not None:
+        try:
+            token = HfFolder.get_token()
+            if token:
+                return token
+        except Exception:
+            pass
+    return None
+
+
 def get_huggingface_client(token: Optional[str] = None) -> Optional[InferenceClient]:
     """
     Get HuggingFace Inference client (FREE tier).
     
     Args:
         token: Optional HuggingFace token for higher rate limits
-               Leave empty for free tier (~5-10 requests/minute)
-               With token: ~50 requests/minute
+               Also reads HF_TOKEN or local hf auth login if available.
     
     Returns:
-        InferenceClient or None if HuggingFace not available
+        InferenceClient or None if HuggingFace not available or not authenticated
     """
     if not HF_AVAILABLE:
         return None
     
-    key = token or os.getenv("HF_TOKEN")
-    
-    # Using Mistral (good balance of speed/quality for the price)
+    key = get_huggingface_token(token=token)
+    if not key:
+        return None
+
     return InferenceClient(
         model="mistralai/Mistral-7B-Instruct-v0.2",
-        token=key if key else None
+        token=key
     )
 
 
@@ -159,42 +179,112 @@ def find_gene_synonyms_openai(gene_name: str, api_key: Optional[str] = None) -> 
 # PAPER SUMMARIES
 # ============================================================================
 
-def summarize_paper(title: str, abstract: str, provider: str = "huggingface",
+def summarise_text(abstract: str) -> str:
+    """Fallback summarisation based on the first 1-2 sentences of the abstract."""
+    text = abstract.strip()
+    if not text:
+        return ""
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    if len(sentences) >= 2:
+        return " ".join(sentences[:2]).strip()
+    return text
+
+
+def normalize_response_text(response: object) -> str:
+    if isinstance(response, str):
+        return response.strip()
+    if hasattr(response, "generated_text"):
+        return str(response.generated_text).strip()
+    if isinstance(response, dict):
+        if "generated_text" in response:
+            return str(response["generated_text"]).strip()
+        if "text" in response:
+            return str(response["text"]).strip()
+    if isinstance(response, list) and response:
+        if isinstance(response[0], str):
+            return response[0].strip()
+        if isinstance(response[0], dict) and "generated_text" in response[0]:
+            return str(response[0]["generated_text"]).strip()
+    return str(response).strip()
+
+
+def summarize_paper(title: str, abstract: str, provider: str = "auto",
                    hf_token: Optional[str] = None, openai_key: Optional[str] = None) -> Optional[str]:
     """
-    Generate a plain-English summary of a paper.
+    Generate a plain-English summarisation of a paper.
     
     Args:
         title: Paper title
         abstract: Paper abstract
-        provider: "huggingface" (FREE) or "openai" (PAID)
+        provider: "huggingface", "openai", "local", or "auto"
         hf_token: HuggingFace token (if using HuggingFace)
         openai_key: OpenAI API key (if using OpenAI)
     
     Returns:
-        Summary or None if API unavailable
+        Summarisation or None if no method is available
     """
     if provider == "huggingface":
-        return summarize_paper_huggingface(title, abstract, hf_token=hf_token)
+        return summarize_paper_huggingface(title, abstract, hf_token=hf_token)[0]
     elif provider == "openai":
-        return summarize_paper_openai(title, abstract, api_key=openai_key)
-    return None
+        return summarize_paper_openai(title, abstract, api_key=openai_key)[0]
+    elif provider == "local":
+        return summarise_text(abstract)
+
+    if HF_AVAILABLE:
+        result, _ = summarize_paper_huggingface(title, abstract, hf_token=hf_token)
+        if result:
+            return result
+    if OPENAI_AVAILABLE:
+        result, _ = summarize_paper_openai(title, abstract, api_key=openai_key)
+        if result:
+            return result
+    return summarise_text(abstract)
 
 
-def summarize_paper_huggingface(title: str, abstract: str, hf_token: Optional[str] = None) -> Optional[str]:
+def summarize_paper_with_source(title: str, abstract: str, provider: str = "auto",
+                                hf_token: Optional[str] = None, openai_key: Optional[str] = None) -> tuple[str, str, str]:
+    """Return the summary text, the source used, and any error message."""
+    if provider == "huggingface":
+        result, error = summarize_paper_huggingface(title, abstract, hf_token=hf_token)
+        return (result or "", "huggingface" if result else "fallback", error)
+    if provider == "openai":
+        result, error = summarize_paper_openai(title, abstract, api_key=openai_key)
+        return (result or "", "openai" if result else "fallback", error)
+    if provider == "local":
+        return (summarise_text(abstract), "fallback", "")
+
+    if HF_AVAILABLE:
+        result, error = summarize_paper_huggingface(title, abstract, hf_token=hf_token)
+        if result:
+            return (result, "huggingface", "")
+        hf_error = error
+    else:
+        hf_error = "HuggingFace client unavailable"
+    if OPENAI_AVAILABLE:
+        result, error = summarize_paper_openai(title, abstract, api_key=openai_key)
+        if result:
+            return (result, "openai", "")
+        return (summarise_text(abstract), "fallback", error or hf_error)
+    return (summarise_text(abstract), "fallback", hf_error)
+
+
+def summarize_paper_huggingface(title: str, abstract: str, hf_token: Optional[str] = None) -> tuple[Optional[str], str]:
     """HuggingFace free version"""
+    if not HF_AVAILABLE:
+        return None, "huggingface_hub not installed in this app environment"
+
     client = get_huggingface_client(token=hf_token)
     if not client:
-        return None
+        return None, "HuggingFace client unavailable. HF_TOKEN not found or invalid."
     
     try:
-        prompt = f"""Summarize this ALS-related research paper in 1-2 sentences for a non-expert reader.
+        prompt = f"""Summarise this ALS-related research paper in 1-2 sentences for a non-expert reader.
 
 Title: {title}
 
 Abstract: {abstract}
 
-Summary (1-2 sentences only):"""
+Summarisation (1-2 sentences only):"""
         
         response = client.text_generation(
             prompt,
@@ -202,18 +292,19 @@ Summary (1-2 sentences only):"""
             temperature=0.7
         )
         
-        return response.strip()
+        return normalize_response_text(response), ""
     
     except Exception as e:
-        print(f"Error summarizing paper (HuggingFace): {e}")
-        return None
+        err = str(e)
+        print(f"Error summarizing paper (HuggingFace): {err}")
+        return None, err
 
 
-def summarize_paper_openai(title: str, abstract: str, api_key: Optional[str] = None) -> Optional[str]:
+def summarize_paper_openai(title: str, abstract: str, api_key: Optional[str] = None) -> tuple[Optional[str], str]:
     """OpenAI paid version"""
     client = get_openai_client(api_key)
     if not client:
-        return None
+        return None, "OpenAI client unavailable. OPENAI_API_KEY not found."
     
     try:
         response = client.chat.completions.create(
@@ -221,7 +312,7 @@ def summarize_paper_openai(title: str, abstract: str, api_key: Optional[str] = N
             messages=[
                 {
                     "role": "system",
-                    "content": "Summarize this ALS-related research paper in 1-2 sentences for a non-expert reader."
+                    "content": "Summarise this ALS-related research paper in 1-2 sentences for a non-expert reader."
                 },
                 {
                     "role": "user",
@@ -232,11 +323,12 @@ def summarize_paper_openai(title: str, abstract: str, api_key: Optional[str] = N
             max_tokens=150
         )
         
-        return response.choices[0].message.content.strip()
+        return normalize_response_text(response.choices[0].message.content), ""
     
     except Exception as e:
-        print(f"Error summarizing paper (OpenAI): {e}")
-        return None
+        err = str(e)
+        print(f"Error summarizing paper (OpenAI): {err}")
+        return None, err
 
 
 # ============================================================================
