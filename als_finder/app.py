@@ -21,11 +21,31 @@ st.title("ALS Literature and Data Search")
 st.caption("Find relevant PubMed papers and GEO datasets for gene-related ALS research.")
 
 
+def build_inventory_local(db_path: str) -> bool:
+    try:
+        import build_inventory
+
+        build_inventory.main()
+        return True
+    except Exception as exc:
+        st.error(f"Failed to build inventory: {exc}")
+        return False
+
+
 def render_inventory_stats(db_path: str) -> None:
     st.subheader("Local inventory stats")
     inventory_path = Path(db_path)
     if not inventory_path.exists():
-        st.info("No local inventory file found. Run `python build_inventory.py` to build it.")
+        st.info("No local inventory file found.")
+        if st.button("Build local inventory now"):
+            with st.spinner("Building local inventory. This may take several minutes..."):
+                if build_inventory_local(db_path):
+                    st.success("Inventory build complete. Refreshing app...")
+                    st.experimental_rerun()
+                else:
+                    st.error("Inventory build failed. Check the logs or run `python build_inventory.py` locally.")
+        else:
+            st.write("Run `python build_inventory.py` locally or press the button to build it here.")
         return
 
     try:
