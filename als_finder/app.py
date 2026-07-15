@@ -9,6 +9,7 @@ import streamlit as st
 
 from alsfinder.db import connect
 from alsfinder.geo import geo_download_url, geo_gds_search
+from alsfinder.llm import summarize_paper_with_source
 from alsfinder.pubmed import pubmed_search
 
 
@@ -298,7 +299,7 @@ with search_tab:
     st.caption("Use PubMed first to see the literature landscape for your query.")
     if st.button("Search PubMed", type="primary"):
         pub_query = f'({query}) AND ("amyotrophic lateral sclerosis"[Title/Abstract] OR ALS[Title/Abstract])'
-        response = pubmed_search(pub_query, retmax=25)
+        response = pubmed_search(pub_query, retmax=25, include_abstract=True)
         st.session_state["pubmed_results"] = pd.DataFrame(response["results"])
         st.session_state["pubmed_count"] = response["count"]
 
@@ -306,6 +307,31 @@ with search_tab:
     if not pubmed_df.empty:
         st.write(f"Matches: {st.session_state.get('pubmed_count', len(pubmed_df))}")
         st.dataframe(pubmed_df, width="stretch", height=220)
+
+        with st.expander("Generate paper summarisation"):
+            titles = [
+                f"{item.get('title', 'Untitled')} ({item.get('pmid', '')})"
+                for item in pubmed_df.to_dict("records")
+            ]
+            selected_title = st.selectbox("Select an article to summarise", titles, key="summary_select")
+            if st.button("Summarise selected paper", key="summarise_button"):
+                selected_index = titles.index(selected_title)
+                selected_paper = pubmed_df.to_dict("records")[selected_index]
+                abstract = selected_paper.get("abstract", "")
+                if not abstract:
+                    st.warning("No abstract is available for this article, so summarisation is unavailable.")
+                else:
+                    summary, source, error = summarize_paper_with_source(
+                        str(selected_paper.get("title", "")),
+                        str(abstract),
+                    )
+                    if summary:
+                        st.markdown(f"**Summarisation (source: {source})**")
+                        st.write(summary)
+                        if source == "fallback" and error:
+                            st.caption(f"Fallback reason: {error}")
+                    else:
+                        st.error("Could not generate a summarisation for this paper.")
     else:
         st.info("Run a PubMed search to see matching papers.")
 
