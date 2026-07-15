@@ -7,6 +7,7 @@ It starts with three deterministic capabilities:
 1. Search PubMed for relevant papers.
 2. Search GEO DataSets metadata for relevant public datasets.
 3. Build a local feature index so the app can answer whether a dataset likely contains a gene or identifier such as `SOD1` or `TARDBP`.
+4. Extract GSM-level sample metadata from GEO family SOFT files for local filtering.
 
 ## Why this structure
 
@@ -15,6 +16,7 @@ The main product value is not a chat interface. The value is reliable retrieval.
 This scaffold keeps indexing and serving separate:
 
 - `build_inventory.py` refreshes the local metadata catalogue.
+- `build_inventory.py` also extracts sample-level GEO metadata into a local table.
 - `build_feature_index.py` builds a feature-to-dataset map from GPL platform annotations.
 - `app.py` only reads the local database and calls live search endpoints when requested.
 
@@ -74,6 +76,7 @@ This version is intentionally conservative:
 
 - PubMed live search
 - GEO `gds` metadata search
+- GEO `gsm` sample metadata extraction from family SOFT files
 - GPL-based feature extraction for microarray-oriented platform annotations
 
 ## Known limitations
