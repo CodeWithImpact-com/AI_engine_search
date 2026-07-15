@@ -54,8 +54,28 @@ CREATE TABLE IF NOT EXISTS feature_map (
   PRIMARY KEY (feature, feature_type, accession, repo)
 );
 
+CREATE TABLE IF NOT EXISTS samples (
+  sample_accession TEXT PRIMARY KEY,
+  series_accession TEXT NOT NULL,
+  title TEXT,
+  source_name TEXT,
+  organism TEXT,
+  characteristics TEXT,
+  molecule TEXT,
+  description TEXT,
+  platform_acc TEXT,
+  library_strategy TEXT,
+  library_source TEXT,
+  biosample_url TEXT,
+  sra_url TEXT,
+  supplementary_file TEXT,
+  raw_json TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_feature_map_feature ON feature_map(feature);
 CREATE INDEX IF NOT EXISTS idx_feature_map_accession ON feature_map(accession);
+CREATE INDEX IF NOT EXISTS idx_samples_series_accession ON samples(series_accession);
+CREATE INDEX IF NOT EXISTS idx_samples_platform_acc ON samples(platform_acc);
 """
 
 
@@ -117,6 +137,36 @@ def upsert_platform(connection: sqlite3.Connection, row: dict[str, Any]) -> None
             row.get("last_indexed"),
         ),
     )
+
+
+def upsert_sample(connection: sqlite3.Connection, row: dict[str, Any]) -> None:
+    columns = [
+        "sample_accession",
+        "series_accession",
+        "title",
+        "source_name",
+        "organism",
+        "characteristics",
+        "molecule",
+        "description",
+        "platform_acc",
+        "library_strategy",
+        "library_source",
+        "biosample_url",
+        "sra_url",
+        "supplementary_file",
+        "raw_json",
+    ]
+    values = [row.get(column) for column in columns]
+    placeholders = ",".join(["?"] * len(columns))
+    updates = ",".join([f"{column}=excluded.{column}" for column in columns[1:]])
+
+    sql = f"""
+    INSERT INTO samples ({','.join(columns)})
+    VALUES ({placeholders})
+    ON CONFLICT(sample_accession) DO UPDATE SET {updates};
+    """
+    connection.execute(sql, values)
 
 
 def insert_many(connection: sqlite3.Connection, sql: str, rows: list[tuple]) -> None:
