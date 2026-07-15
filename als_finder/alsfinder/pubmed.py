@@ -6,7 +6,7 @@ from typing import Any
 from .ncbi import ncbi_get, safe_int
 
 
-def pubmed_search(query: str, retmax: int = 20) -> dict[str, Any]:
+def pubmed_search(query: str, retmax: int = 20, include_abstract: bool = False) -> dict[str, Any]:
     esearch_xml = ncbi_get(
         "esearch.fcgi",
         {
@@ -20,6 +20,26 @@ def pubmed_search(query: str, retmax: int = 20) -> dict[str, Any]:
     root = ET.fromstring(esearch_xml)
     count = safe_int(root.findtext("Count"), 0)
     pmids = [element.text for element in root.findall(".//IdList/Id") if element.text]
+
+    abstracts: dict[str, str] = {}
+    if include_abstract and pmids:
+        efetch_xml = ncbi_get(
+            "efetch.fcgi",
+            {
+                "db": "pubmed",
+                "id": ",".join(pmids),
+                "retmode": "xml",
+            },
+        )
+        fetch_root = ET.fromstring(efetch_xml)
+        for article in fetch_root.findall(".//PubmedArticle"):
+            pmid = article.findtext(".//PMID") or ""
+            abstract_texts = [
+                elem.text.strip()
+                for elem in article.findall(".//Abstract/AbstractText")
+                if elem.text and elem.text.strip()
+            ]
+            abstracts[pmid] = " ".join(abstract_texts)
 
     items: list[dict[str, Any]] = []
     if pmids:
@@ -42,6 +62,7 @@ def pubmed_search(query: str, retmax: int = 20) -> dict[str, Any]:
                     "source": fields.get("Source", ""),
                     "pubdate": fields.get("PubDate", ""),
                     "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid else "",
+                    "abstract": abstracts.get(pmid, ""),
                 }
             )
 
